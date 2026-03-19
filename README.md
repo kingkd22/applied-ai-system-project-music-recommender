@@ -2,16 +2,7 @@
 
 ## Project Summary
 
-In this project you will build and explain a small music recommender system.
-
-Your goal is to:
-
-- Represent songs and a user "taste profile" as data
-- Design a scoring rule that turns that data into recommendations
-- Evaluate what your system gets right and wrong
-- Reflect on how this mirrors real world AI recommenders
-
-Replace this paragraph with your own summary of what your version does.
+This project builds a content-based music recommender in Python. It reads a catalog of 18 songs from a CSV file, scores each one against a user preference profile, and returns the top five matches ranked by score. The scoring uses seven features: genre, mood, energy, valence, danceability, acousticness, and artist. Genre and mood use partial credit based on musical families so similar genres still earn points even without an exact match.
 
 ---
 
@@ -170,25 +161,25 @@ You can add more tests in `tests/test_recommender.py`.
 
 ## Experiments You Tried
 
-Use this section to document the experiments you ran. For example:
+**Weight shift:** The energy weight was doubled from 0.20 to 0.40 and the genre weight was halved from 0.20 to 0.10. Mood was reduced from 0.15 to 0.05 to keep the weights summing to 1.0. Gym Hero and Ultraviolet Drop climbed the rankings because their energy values were close to the target. Rooftop Lights dropped because mood mattered less and its energy was slightly off. The results were different but not more accurate. Prioritizing energy over mood surfaced songs that felt physically similar but emotionally wrong for a happy pop listener.
 
-- What happened when you changed the weight on genre from 2.0 to 0.5
-- What happened when you added tempo or valence to the score
-- How did your system behave for different types of users
+**Unknown genre and mood:** A profile was tested with genre set to blues and mood set to sad. Neither label exists in the catalog. Every song scored zero on both genre and mood. The best total score any song could reach was 0.54. This confirmed the system cannot serve users whose tastes fall outside its vocabulary.
+
+**Artist not in catalog:** A profile was set with favorite artist as The Beatles. No song matched. The artist field returned zero with no error and the rankings were driven entirely by the other features. The fallback worked correctly.
 
 ---
 
 ## Limitations and Risks
 
-Summarize some limitations of your recommender.
+The catalog only has 18 songs. Any result at this size is illustrative, not meaningful.
 
-Examples:
+The system does not understand lyrics, language, cultural context, or tempo feel. Two songs can score identically and still sound nothing alike to a real listener.
 
-- It only works on a tiny catalog
-- It does not understand lyrics or language
-- It might over favor one genre or mood
+Genre and mood families are hand-written by one person. Someone else might group the genres differently and get different results.
 
-You will go deeper on this in your model card.
+A pop user has more songs earning partial genre credit than a rock user does. This structural imbalance means some users consistently get better results than others, not because the music fits them better but because the catalog was built around more of their preferences.
+
+Users with a genre or mood outside the 15 and 12 labels the system knows will always receive lower scores. There is no way to earn full credit if your taste is not already in the vocabulary.
 
 ---
 
@@ -198,116 +189,96 @@ Read and complete `model_card.md`:
 
 [**Model Card**](model_card.md)
 
-Write 1 to 2 paragraphs here about what you learned:
+A recommender does not need to understand music to produce results that feel right. It just needs consistent numbers and a scoring rule. The most surprising moment in this project was realizing that Gym Hero kept showing up for happy pop listeners not because of a bug, but because the numbers for energy, valence, and danceability all agreed. The mood label said one thing and the feature scores said another, and the system had no way to know which one a real person would trust.
 
-- about how recommenders turn data into predictions
-- about where bias or unfairness could show up in systems like this
-
+Bias in this kind of system is hard to see from the outside. A blues listener and a pop listener would both get a list of five results. The blues listener might not know their recommendations were lower quality because the system had no vocabulary for their taste. That invisible penalty is what makes fairness in AI systems difficult to evaluate without deliberately designing tests to look for it.
 
 ---
 
-## 7. `model_card_template.md`
+## Model Card
 
-Combines reflection and model card framing from the Module 3 guidance. :contentReference[oaicite:2]{index=2}  
+### 1. Model Name
 
-```markdown
-# 🎧 Model Card - Music Recommender Simulation
-
-## 1. Model Name
-
-Give your recommender a name, for example:
-
-> VibeFinder 1.0
+**VibeMatch 1.0**
 
 ---
 
-## 2. Intended Use
+### 2. Intended Use
 
-- What is this system trying to do
-- Who is it for
+VibeMatch recommends songs from a small catalog based on a user's stated taste preferences. It is designed for classroom exploration, not for real-world deployment.
 
-Example:
-
-> This model suggests 3 to 5 songs from a small catalog based on a user's preferred genre, mood, and energy level. It is for classroom exploration only, not for real users.
+The system assumes the user can describe what they want using genre, mood, and numeric preferences like energy level and how acoustic or electronic they want the music to feel. It does not track listening history or learn over time. Every recommendation is based entirely on what the user says they want, not on what they have actually listened to.
 
 ---
 
-## 3. How It Works (Short Explanation)
+### 3. How It Works
 
-Describe your scoring logic in plain language.
+Each song in the catalog gets a score between 0 and 1. The score reflects how closely the song matches the user's preferences.
 
-- What features of each song does it consider
-- What information about the user does it use
-- How does it turn those into a number
+Genre and mood are compared as labels. An exact match gets full credit. A match within the same musical family, like folk and country, gets partial credit. A mismatch gets no credit. This partial credit system was added to avoid punishing songs that are close in feel but not identical in label.
 
-Try to avoid code in this section, treat it like an explanation to a non programmer.
+Features like energy, valence, and danceability are compared by distance. The closer a song's value is to the user's target, the higher it scores on that feature. All the individual feature scores are added together using fixed weights. The song with the highest total score is recommended first.
 
 ---
 
-## 4. Data
+### 4. Data
 
-Describe your dataset.
+The catalog contains 18 songs across 15 genres and 12 moods. It started with 10 songs from the project starter and 8 more were added to fill gaps in genre and mood coverage.
 
-- How many songs are in `data/songs.csv`
-- Did you add or remove any songs
-- What kinds of genres or moods are represented
-- Whose taste does this data mostly reflect
+Genres represented: pop, indie pop, lofi, rock, jazz, ambient, synthwave, hip-hop, r&b, edm, folk, country, classical, metal, and reggae. Moods represented: happy, chill, intense, focused, moody, relaxed, angry, nostalgic, peaceful, energetic, romantic, and melancholic.
 
----
-
-## 5. Strengths
-
-Where does your recommender work well
-
-You can think about:
-- Situations where the top results "felt right"
-- Particular user profiles it served well
-- Simplicity or transparency benefits
+The dataset has real gaps. There is no blues, soul, funk, or world music beyond reggae. All songs are English-language Western genres. Any user whose taste falls outside these categories will get lower-quality recommendations.
 
 ---
 
-## 6. Limitations and Bias
+### 5. Strengths
 
-Where does your recommender struggle
+The system works best for users whose preferences fall within the genres and moods the catalog covers well. The happy pop profile and the chill lofi profile both produced top results that matched intuition on the first run.
 
-Some prompts:
-- Does it ignore some genres or moods
-- Does it treat all users as if they have the same taste shape
-- Is it biased toward high energy or one genre by default
-- How could this be unfair if used in a real product
+The partial credit system adds flexibility that a simple exact-match approach would not have. A lofi user gets reasonable results even when no lofi song is a perfect fit, because ambient and reggae are in the same family and earn partial credit.
+
+The explanation output makes the system transparent. Each recommendation shows exactly which features matched, which were close, and which missed.
 
 ---
 
-## 7. Evaluation
+### 6. Limitations and Bias
 
-How did you check your system
+The most significant bias is that some genre preferences are better supported than others. The pop_vocal family groups four genres together (pop, indie pop, r&b, hip-hop), so a pop user receives partial credit from five songs in the catalog through family overlap. A rock user only shares a family with metal, giving partial credit from just one other song. Pop-adjacent users will almost always see higher scores and more varied top-5 results, not because the music is better suited to them but because the system was built around more of their preferences.
 
-Examples:
-- You tried multiple user profiles and wrote down whether the results matched your expectations
-- You compared your simulation to what a real app like Spotify or YouTube tends to recommend
-- You wrote tests for your scoring logic
+The blues/sad stress test made this concrete. When both genre and mood fall outside the catalog vocabulary, the scoring formula assigns zero to 35 percent of the total weight. The highest score any song could achieve in that test was 0.54. In a real product, users with niche or underrepresented tastes would consistently receive worse recommendations through no fault of their own.
 
-You do not need a numeric metric, but if you used one, explain what it measures.
+The system also does not consider lyrics, language, tempo ranges, or cultural context. Two songs can have identical numeric feature values and still feel nothing alike to a real listener.
 
 ---
 
-## 8. Future Work
+### 7. Evaluation
 
-If you had more time, how would you improve this recommender
+Six profiles were tested: a high-energy pop listener, a chill lofi study listener, a deep intense rock listener, and three adversarial cases. The adversarial cases were a metal fan who wants peaceful music, a listener whose genre and mood do not exist anywhere in the catalog, and a folk fan who wants high-energy intense songs.
 
-Examples:
+The most useful test was the simplest one: the happy pop profile. The top result, Sunrise City, made perfect sense. What was surprising was that Gym Hero kept appearing in the top three even though its mood is labeled intense, not happy. The recommender does not understand what happy means the way a person does. The numbers agreed even when the words did not.
 
-- Add support for multiple users and "group vibe" recommendations
-- Balance diversity of songs instead of always picking the closest match
-- Use more features, like tempo ranges or lyric themes
+The adversarial profiles confirmed a real weakness. When the blues/sad profile ran, every song returned zero for both genre and mood. The best score it could produce was 0.54 out of 1.0.
 
 ---
 
-## 9. Personal Reflection
+### 8. Future Work
 
-A few sentences about what you learned:
+The most important improvement would be adding listening history so the system learns from what a user actually plays or skips.
 
-- What surprised you about how your system behaved
-- How did building this change how you think about real music recommenders
-- Where do you think human judgment still matters, even if the model seems "smart"
+Adding a diversity rule would help the top results feel less repetitive. A rule that forces at least two different genres into the top five would make recommendations more exploratory.
 
+Expanding the genre and mood vocabulary is necessary before the system could serve a wider audience. Any label outside the current 15 genres and 12 moods gets zero credit.
+
+It would also be worth experimenting with learning genre similarity from audio features instead of writing the families by hand. That would remove one of the biggest sources of human bias in the current design.
+
+---
+
+### 9. Personal Reflection
+
+The biggest learning moment was realizing how much work a label does. When the system assigned zero credit to the blues/sad profile, it was not because the songs were wrong. It was because the word blues did not appear in a dictionary I wrote. That felt like an important lesson about how AI systems can fail people quietly, without any error message.
+
+Using AI tools helped me move faster on parts I understood well, like structuring the scoring formula and formatting the output. The moments where I had to double-check were the design choices, like choosing the genre families or setting the weights. The tool could generate a formula but it could not tell me whether folk and country should be in the same family. That required judgment about music, not code.
+
+What surprised me most was how convincing a simple weighted average can feel. The system has no understanding of music at all. It adds up seven numbers and sorts a list. But when Sunrise City appeared at the top for the pop/happy profile with a 0.95 score, it felt like a real recommendation.
+
+If I extended this project, I would want to try replacing the hand-written genre families with a similarity score learned from the audio features themselves. Instead of deciding that folk and country are related, the system would figure that out by noticing that folk and country songs tend to have similar energy, acousticness, and valence values.
