@@ -126,10 +126,12 @@ def score_song(user_prefs: Dict, song: Dict) -> float:
     # --- artist (exact match bonus) ---
     artist_score = 1.0 if user_prefs.get("artist", "") == song["artist"] and user_prefs.get("artist", "") != "" else 0.0
 
+    # EXPERIMENT: doubled energy weight (0.20→0.40), halved genre (0.20→0.10),
+    # reduced mood (0.15→0.05) to keep sum = 1.0
     return (
-        0.20 * genre_score
-      + 0.15 * mood_score
-      + 0.20 * energy_score
+        0.10 * genre_score          # was 0.20
+      + 0.05 * mood_score           # was 0.15
+      + 0.40 * energy_score         # was 0.20
       + 0.15 * valence_score
       + 0.15 * danceability_score
       + 0.10 * acousticness_score

@@ -154,6 +154,20 @@ You can add more tests in `tests/test_recommender.py`.
 
 ---
 
+## Stress Test with Diverse Profiles
+
+![](stresstest1.png)
+
+![](stresstest2.png)
+
+![](stresstest3.png)
+
+![](stresstest4.png)
+
+![](stresstest5.png)
+
+---
+
 ## Experiments You Tried
 
 Use this section to document the experiments you ran. For example:

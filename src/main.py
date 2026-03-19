@@ -1,48 +1,102 @@
-"""
-Command line runner for the Music Recommender Simulation.
-
-This file helps you quickly run and test your recommender.
-
-You will implement the functions in recommender.py:
-- load_songs
-- score_song
-- recommend_songs
-"""
-
+import sys
 from .recommender import load_songs, recommend_songs
 
-DIVIDER = "-" * 44
+DIVIDER = "=" * 48
+
+PROFILES = {
+    "pop": {
+        "label":          "High-Energy Pop",
+        "genre":          "pop",
+        "mood":           "happy",
+        "energy":         0.90,
+        "valence":        0.80,
+        "danceability":   0.85,
+        "likes_acoustic": False,
+        "artist":         "Neon Echo",        # artist in catalog
+    },
+    "lofi": {
+        "label":          "Chill Lofi Study",
+        "genre":          "lofi",
+        "mood":           "chill",
+        "energy":         0.35,
+        "valence":        0.60,
+        "danceability":   0.55,
+        "likes_acoustic": True,
+        "artist":         "",
+    },
+    "rock": {
+        "label":          "Deep Intense Rock",
+        "genre":          "rock",
+        "mood":           "intense",
+        "energy":         0.92,
+        "valence":        0.35,
+        "danceability":   0.60,
+        "likes_acoustic": False,
+        "artist":         "The Beatles",      # artist not in catalog
+    },
+    "conflict": {
+        "label":          "Adversarial: metal genre + peaceful mood + high energy",
+        "genre":          "metal",
+        "mood":           "peaceful",
+        "energy":         0.95,
+        "valence":        0.85,
+        "danceability":   0.90,
+        "likes_acoustic": False,
+        "artist":         "",
+    },
+    "unknown_genre": {
+        "label":          "Edge Case: genre and mood outside the catalog (blues / sad)",
+        "genre":          "blues",
+        "mood":           "sad",
+        "energy":         0.50,
+        "valence":        0.30,
+        "danceability":   0.45,
+        "likes_acoustic": True,
+        "artist":         "",
+    },
+    "acoustic_intense": {
+        "label":          "Adversarial: acoustic preference + high-energy intense mood",
+        "genre":          "folk",
+        "mood":           "intense",
+        "energy":         0.92,
+        "valence":        0.40,
+        "danceability":   0.65,
+        "likes_acoustic": True,
+        "artist":         "",
+    },
+}
+
+
+def run_profile(label: str, user_prefs: dict, songs: list) -> None:
+    recommendations = recommend_songs(user_prefs, songs, k=5)
+    print(f"\n{DIVIDER}")
+    print(f"  {label}")
+    print(f"  genre={user_prefs['genre']}  mood={user_prefs['mood']}  "
+          f"energy={user_prefs['energy']}  valence={user_prefs['valence']}  "
+          f"danceability={user_prefs['danceability']}  "
+          f"acoustic={user_prefs['likes_acoustic']}  "
+          f"artist={user_prefs['artist'] or 'none'}")
+    print(DIVIDER)
+    for i, (song, score, explanation) in enumerate(recommendations, 1):
+        print(f"{i}. {song['title']}  (by {song['artist']})  Score: {score:.2f}")
+        print(explanation)
+        print("-" * 48)
 
 
 def main() -> None:
     songs = load_songs("data/songs.csv")
 
-    user_prefs = {
-        "genre":         "pop",
-        "mood":          "happy",
-        "energy":        0.8,
-        "valence":       0.75,
-        "danceability":  0.80,
-        "likes_acoustic": False,
-        "artist":        "",
-    }
+    key = sys.argv[1] if len(sys.argv) > 1 else None
 
-    recommendations = recommend_songs(user_prefs, songs, k=5)
-
-    profile_line = (
-        f"genre={user_prefs['genre']}  mood={user_prefs['mood']}  "
-        f"energy={user_prefs['energy']}  valence={user_prefs['valence']}  "
-        f"danceability={user_prefs['danceability']}"
-    )
-    print(f"\nTop {len(recommendations)} recommendations")
-    print(f"Profile: {profile_line}")
-    print(DIVIDER)
-
-    for i, (song, score, explanation) in enumerate(recommendations, 1):
-        print(f"{i}. {song['title']}  (by {song['artist']})")
-        print(f"   Score: {score:.2f}")
-        print(explanation)
-        print(DIVIDER)
+    if key:
+        if key not in PROFILES:
+            print(f"Unknown profile '{key}'. Available: {', '.join(PROFILES)}")
+            sys.exit(1)
+        p = PROFILES[key]
+        run_profile(p["label"], {k: v for k, v in p.items() if k != "label"}, songs)
+    else:
+        for p in PROFILES.values():
+            run_profile(p["label"], {k: v for k, v in p.items() if k != "label"}, songs)
 
 
 if __name__ == "__main__":
