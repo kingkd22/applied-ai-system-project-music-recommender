@@ -29,6 +29,94 @@ Some prompts to answer:
 
 You can include a simple diagram or bullet list if helpful.
 
+Real-world recommenders like Spotify or YouTube work by turning both content and user behavior into numbers, then finding the closest match. They track what you skip, replay, and save to build a hidden taste profile. My version simulates this idea at a small scale using only content-based matching with no listening history, just a hand-written user profile compared directly against song attributes. The system prioritizes genre and mood as the strongest signals of intent (the way a user choosing a playlist already knows what they want), then uses energy proximity to reward songs that feel the right intensity, acousticness to match texture preference, and artist as a small bonus for familiarity.
+
+**Song features used:**
+- `genre` — the broad musical category (pop, lofi, rock, jazz, ambient, synthwave, indie pop, metal, country, classical, hip-hop, r&b, edm, folk, reggae)
+- `mood` — the emotional tone of the track (happy, chill, intense, focused, moody, relaxed, angry, nostalgic, peaceful, energetic, romantic, melancholic)
+- `energy` — a 0-1 value for how high-intensity the track feels
+- `valence` — a 0-1 value for how positive or uplifting the track feels
+- `danceability` — a 0-1 value for how suited the track is for dancing
+- `acousticness` — a 0-1 value for how acoustic vs. electronic the track sounds
+- `artist` — the performing artist, used as a familiarity signal
+
+**UserProfile stores:**
+- `favorite_genre` — the genre the user most wants to hear
+- `favorite_mood` — the mood or vibe they are looking for
+- `target_energy` — their preferred energy level on a 0-1 scale
+- `target_valence` — their preferred positivity level on a 0-1 scale
+- `target_danceability` — their preferred danceability level on a 0-1 scale
+- `likes_acoustic` — whether they prefer acoustic or electronic sounds
+- `favorite_artist` — an optional artist they already enjoy
+
+**Scoring:** For each song, the `Recommender` computes a weighted score across seven features. Genre and mood use partial credit based on genre and mood families, so similar genres like folk and country still earn points even without an exact label match. Three numeric proximity scores (energy, valence, danceability) make up 50% of the total, so a song that sounds right can rank well based on feel alone. Acousticness is scored directionally based on `likes_acoustic`. Artist adds a small bonus for familiarity. All components produce a value between 0 and 1 and the weights sum to 1.0.
+
+**Selection:** Once every song in the catalog has a score, the system sorts all songs by score in descending order and returns the top k results. The song with the highest overall match to the user profile is recommended first.
+
+**Data Flow:**
+
+```mermaid
+flowchart TD
+    A[songs.csv] -->|csv.DictReader| B[load_songs\nreturns List of Dicts]
+    B --> C{For each song\nin catalog}
+    D[UserProfile\ngenre · mood · energy\nvalence · danceability\nacousticness · artist] --> C
+    C --> E[genre_score\n1.0 exact · 0.5 same family · 0.0 different]
+    C --> F[mood_score\n1.0 exact · 0.5 same family · 0.0 different]
+    C --> G[energy proximity\n1 minus abs difference]
+    C --> H[valence proximity\n1 minus abs difference]
+    C --> I[danceability proximity\n1 minus abs difference]
+    C --> J[acousticness score\ndirectional based on likes_acoustic]
+    C --> K[artist match\n1.0 or 0.0]
+    E & F & G & H & I & J & K --> L[Weighted sum\nscore in 0 to 1]
+    L --> M[List of scored songs\nsong · score · explanation]
+    M -->|sort descending| N[Top k songs\nreturned as recommendations]
+```
+
+**Algorithm Recipe (Scoring Formula):**
+
+```
+score = 0.20 x genre_score
+      + 0.15 x mood_score
+      + 0.20 x (1 - |target_energy - song.energy|)
+      + 0.15 x (1 - |target_valence - song.valence|)
+      + 0.15 x (1 - |target_danceability - song.danceability|)
+      + 0.10 x acousticness_score
+      + 0.05 x artist_match
+```
+
+**Genre families (partial credit):**
+
+| Family | Genres in this family |
+|---|---|
+| pop_vocal | pop, indie pop, r&b, hip-hop |
+| electronic | edm, synthwave |
+| acoustic | folk, country, classical, jazz |
+| chill_ambient | lofi, ambient, reggae |
+| high_energy | rock, metal |
+
+An exact genre match scores 1.0. A song in the same family as the user's favorite genre scores 0.5. A song in a different family scores 0.0.
+
+**Mood families (partial credit):**
+
+| Family | Moods in this family |
+|---|---|
+| calm | chill, peaceful, relaxed |
+| active | energetic, intense, angry |
+| positive | happy, romantic |
+| introspective | melancholic, moody, nostalgic, focused |
+
+An exact mood match scores 1.0. A song in the same family scores 0.5. A song in a different family scores 0.0.
+
+**Potential Biases:**
+- Genre and mood together account for 35% of the score. A song that misses both is capped at 0.65 even with perfect numeric feature scores.
+- The artist bonus (0.05) rarely fires because most artists appear only once in the catalog.
+- Genre families are hand-defined and reflect one person's view of musical similarity. A listener who hears reggae as closer to folk than to ambient would disagree with the groupings used here.
+- The catalog was curated by one person and skews toward English-language Western genres. Users whose tastes fall outside these styles will consistently receive lower-confidence recommendations.
+
+**Sample Output:**
+
+![Recommendation results](results.png)
+
 ---
 
 ## Getting Started

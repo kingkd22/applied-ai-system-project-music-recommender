@@ -9,25 +9,40 @@ You will implement the functions in recommender.py:
 - recommend_songs
 """
 
-from recommender import load_songs, recommend_songs
+from .recommender import load_songs, recommend_songs
+
+DIVIDER = "-" * 44
 
 
 def main() -> None:
-    songs = load_songs("data/songs.csv") 
+    songs = load_songs("data/songs.csv")
 
-    # Starter example profile
-    user_prefs = {"genre": "pop", "mood": "happy", "energy": 0.8}
+    user_prefs = {
+        "genre":         "pop",
+        "mood":          "happy",
+        "energy":        0.8,
+        "valence":       0.75,
+        "danceability":  0.80,
+        "likes_acoustic": False,
+        "artist":        "",
+    }
 
     recommendations = recommend_songs(user_prefs, songs, k=5)
 
-    print("\nTop recommendations:\n")
-    for rec in recommendations:
-        # You decide the structure of each returned item.
-        # A common pattern is: (song, score, explanation)
-        song, score, explanation = rec
-        print(f"{song['title']} - Score: {score:.2f}")
-        print(f"Because: {explanation}")
-        print()
+    profile_line = (
+        f"genre={user_prefs['genre']}  mood={user_prefs['mood']}  "
+        f"energy={user_prefs['energy']}  valence={user_prefs['valence']}  "
+        f"danceability={user_prefs['danceability']}"
+    )
+    print(f"\nTop {len(recommendations)} recommendations")
+    print(f"Profile: {profile_line}")
+    print(DIVIDER)
+
+    for i, (song, score, explanation) in enumerate(recommendations, 1):
+        print(f"{i}. {song['title']}  (by {song['artist']})")
+        print(f"   Score: {score:.2f}")
+        print(explanation)
+        print(DIVIDER)
 
 
 if __name__ == "__main__":
