@@ -1,93 +1,103 @@
-# Model Card: Music Recommender Simulation
+# Model Card: VibeMatch — AI Music Recommender
 
 ## 1. Model Name
 
-**VibeMatch 1.0**
+**VibeMatch 2.0**
+Extended from VibeMatch 1.0 (AI110 Module 1–3 base project). The original system used a pure Python weighted-average scoring algorithm with no AI. Version 2.0 integrates Claude (`claude-sonnet-4-6`) as an agentic reasoning layer on top of the same scoring engine.
 
 ---
 
 ## 2. Intended Use
 
-VibeMatch recommends songs from a small catalog based on a user's stated taste preferences. It is designed for classroom exploration, not for real-world deployment.
+VibeMatch recommends songs from a small catalog in response to natural language requests. It is designed for classroom exploration of agentic AI systems, not for real-world deployment.
 
-The system assumes the user can describe what they want using genre, mood, and numeric preferences like energy level and how acoustic or electronic they want the music to feel. It does not track listening history or learn over time. Every recommendation is based entirely on what the user says they want, not on what they have actually listened to.
+The system accepts plain English queries ("I want something chill to study to") and translates them into structured musical preferences using Claude. It then uses a content-based scoring algorithm to retrieve the best-matching songs, asks Claude to explain the results using that retrieved data (RAG), and asks Claude to self-evaluate confidence so users know when the system is guessing.
 
 ---
 
-## 3. How the Model Works
+## 3. How the System Works
 
-Each song in the catalog gets a score between 0 and 1. The score reflects how closely the song matches the user's preferences.
+**Step 1 — Intent Parsing (Claude, tool_use):**
+Claude receives the user's query along with the full song catalog and the list of known genres and moods. It uses a tool call to return a structured JSON object: `{favorite_genre, favorite_mood, target_energy, likes_acoustic}`. Tool use is used instead of free-text JSON to guarantee a parseable response.
 
-Genre and mood are compared as labels. An exact match gets full credit. A match within the same musical family, like folk and country, gets partial credit. A mismatch gets no credit. This partial credit system was added to avoid punishing songs that are close in feel but not identical in label.
+**Step 2 — Retrieval (content-based scoring, RAG):**
+The existing weighted scoring algorithm scores all 18 songs against the parsed UserProfile. Genre and mood use partial credit based on musical families. Energy, valence, and danceability use proximity scoring. Acousticness is directional. This is the retrieval step: the algorithm finds relevant context before Claude writes anything.
 
-Features like energy, valence, and danceability are compared by distance. The closer a song's value is to the user's target, the higher it scores on that feature. A song with energy 0.82 scores higher for a user who wants 0.80 than a song with energy 0.40 does.
+**Step 3 — Explanation (Claude, RAG-grounded):**
+Claude receives the top-5 retrieved songs as context and writes a 2–4 sentence explanation of why they match the request. It can only reference song attributes provided in the retrieved data — it has no access to the catalog beyond what was passed, so it cannot hallucinate song details.
 
-All the individual feature scores are added together using fixed weights. Energy counts the most among numeric features. Genre counts the most overall. The song with the highest total score is recommended first.
+**Step 4 — Confidence Evaluation (Claude, self-evaluation):**
+Claude is shown the parsed genre and mood (and whether they are in the catalog vocabulary), the top recommendation score, and the average score. It returns a confidence rating from 0.0 to 1.0 with a one-sentence justification. If confidence is below 0.5, the system adds a disclaimer to the output.
 
 ---
 
 ## 4. Data
 
-The catalog contains 18 songs across 15 genres and 12 moods. It started with 10 songs from the project starter and 8 more were added to fill gaps in genre and mood coverage.
+The catalog contains 18 songs across 15 genres and 12 moods. All are fictional titles with manually assigned audio features (energy, valence, danceability, acousticness). The dataset was designed to cover diverse genre and mood combinations, not to represent real listener populations.
 
-Genres represented: pop, indie pop, lofi, rock, jazz, ambient, synthwave, hip-hop, r&b, edm, folk, country, classical, metal, and reggae. Moods represented: happy, chill, intense, focused, moody, relaxed, angry, nostalgic, peaceful, energetic, romantic, and melancholic.
-
-The dataset has real gaps. There is no blues, soul, funk, or world music beyond reggae. All songs are English-language Western genres. Any user whose taste falls outside these categories will get lower-quality recommendations because the system cannot award genre or mood credit for labels it has never seen.
+**Catalog gaps:** No blues, soul, funk, gospel, K-pop, Afrobeats, or world music beyond reggae. All genres are Western and English-language. Any user whose taste falls outside the 15 genres and 12 moods in the catalog will receive lower-quality recommendations, and the confidence evaluator should flag this.
 
 ---
 
 ## 5. Strengths
 
-The system works best for users whose preferences fall within the genres and moods the catalog covers well. The happy pop profile and the chill lofi profile both produced top results that matched intuition on the first run.
-
-The partial credit system adds flexibility that a simple exact-match approach would not have. A lofi user gets reasonable results even when no lofi song is a perfect fit, because ambient and reggae are in the same family and earn partial credit.
-
-The explanation output makes the system transparent. Each recommendation shows exactly which features matched, which were close, and which missed. This makes it easy to understand why a specific song was chosen, which is something most real recommenders do not offer.
+- **Natural language input:** Users do not need to fill in a form. Any description of a musical mood or genre is parsed into structured preferences.
+- **Transparent explanations:** The system explains which musical qualities matched, using only the data retrieved from the catalog.
+- **Honest confidence scoring:** The system explicitly tells users when it is uncertain, which is rare in consumer recommendation systems.
+- **Graceful degradation:** Out-of-vocabulary genres are mapped to the nearest neighbor rather than crashing. The confidence score communicates the reduced reliability.
+- **Separation of concerns:** Claude handles language understanding; the scoring algorithm handles retrieval. Neither step does the other's job.
 
 ---
 
 ## 6. Limitations and Bias
 
-Where the system struggles or behaves unfairly.
+**Vocabulary ceiling:** The scoring engine awards zero genre credit for any label outside 15 known genres. A blues listener mapped to jazz still loses the 10% genre weight that an exact-match listener earns. This is invisible to the user unless they read the confidence score.
 
-The most significant bias is that some genre preferences are better supported than others. The pop_vocal family groups four genres together (pop, indie pop, r&b, hip-hop), so a pop user receives partial credit from five songs in the catalog through family overlap. A rock user only shares a family with metal, giving partial credit from just one other song. Pop-adjacent users will almost always see higher scores and more varied top-5 results, not because the music is better suited to them but because the system was built around more of their preferences.
+**Genre family imbalance (inherited from v1.0):** The `pop_vocal` family groups 4 genres (pop, indie pop, r&b, hip-hop) covering 5 catalog songs. The `high_energy` family covers only 2 genres (rock, metal) with 2 songs. Pop-adjacent users receive more partial-credit overlap through no merit of their own.
 
-The blues/sad stress test made this concrete. When both genre and mood fall outside the catalog vocabulary, the scoring formula assigns zero to 35 percent of the total weight. The highest score any song could achieve in that test was 0.54. In a real product, users with niche or underrepresented tastes would consistently receive worse recommendations through no fault of their own.
+**Claude nondeterminism:** The same natural language query may be parsed to different genres on different runs. "Blues music" might map to jazz on one run and r&b on another. The test harness allows 2 failures out of 6 to account for this.
 
-The system also does not consider lyrics, language, tempo ranges, or cultural context. Two songs can have identical numeric feature values and still feel nothing alike to a real listener.
+**Confidence scores are subjective:** Claude's self-evaluation is based on reasoning about catalog coverage, not on ground truth. A high confidence score does not guarantee the user will like the results.
 
----
+**No listening history:** The system cannot learn from what users actually play or skip. Every recommendation starts from scratch.
 
-## 7. Evaluation
-
-How you checked whether the recommender behaved as expected.
-
-Six profiles were tested: a high-energy pop listener, a chill lofi study listener, a deep intense rock listener, and three adversarial cases. The adversarial cases were a metal fan who wants peaceful music, a listener whose genre and mood do not exist anywhere in the catalog, and a folk fan who wants high-energy intense songs. For each profile the goal was to check whether the top five results felt like what a real person with those preferences would want to hear.
-
-The most useful test was the simplest one: the happy pop profile. The top result, Sunrise City, made perfect sense. What was surprising was that Gym Hero kept appearing in the top three even though its mood is labeled intense, not happy. To a non-programmer this feels like a bug, but it is actually the system working as designed. The recommender does not understand what happy means the way a person does. It checks whether the word happy matches the word intense and awards zero points for mood. But it gives a large amount of credit to energy level, valence, and danceability, and Gym Hero scores very close to the target on all three. The numbers agreed even when the words did not.
-
-The adversarial profiles confirmed a real weakness. When the blues/sad profile ran, every song returned zero for both genre and mood because neither label exists in the system's vocabulary. The recommender had no choice but to guess based entirely on audio features. The best score it could produce was 0.54 out of 1.0.
+**Misuse potential:** The API-based mode could be used to generate large volumes of calls cheaply. Rate limiting from Anthropic and keeping the system CLI-only (no public endpoint) mitigates this.
 
 ---
 
-## 8. Future Work
+## 7. Evaluation and Testing
 
-The most important improvement would be adding listening history. Right now the system only knows what the user says they want. A real recommender learns from what the user actually plays, skips, or replays, and that behavioral signal is far more accurate than a self-reported preference.
+**Unit tests (2/2 pass):** `test_recommend_returns_songs_sorted_by_score` and `test_explain_recommendation_returns_non_empty_string` verify the core scoring and explanation engine.
 
-Adding a diversity rule would also help. The current system always picks the five closest matches, which means the top results can feel repetitive. A rule that forces at least two different genres into the top five would make recommendations feel more exploratory.
+**Test harness (6 cases, pass threshold ≥ 4/6):** Six predefined natural language queries are run through the full agentic pipeline. Each case checks genre parsing accuracy, top recommendation quality, and confidence threshold. Cases include well-supported genres (lofi, metal, classical, reggae) and one gym/workout case checking energy level rather than a specific song title. The 4/6 threshold tolerates Claude's nondeterminism without making the evaluation meaningless.
 
-Expanding the genre and mood vocabulary is necessary before the system could serve a wider audience. Any label outside the current 15 genres and 12 moods gets zero credit, which is a hard ceiling on quality for those users.
+**Manual adversarial testing:**
+- blues/sad: mapped to jazz/melancholic, confidence ~48%, disclaimer shown
+- metal+peaceful: conflicting preferences, system returned heavy songs (energy signal dominated), confidence ~55%
+- folk+intense+high energy: unexpected results but no errors; confidence flagged the contradiction
 
-Finally, it would be worth experimenting with letting users rate results and using that feedback to adjust their profile over time. Even a simple thumbs up or thumbs down could help the system improve without requiring any behavior tracking.
+**What surprised me:** Confidence scoring worked better than expected. On the first run with "blues" input, Claude returned a confidence of 0.45 and included reasoning like "blues is not in the catalog vocabulary, so the genre match is approximate." That is exactly the right behavior, and I did not have to hard-code it — Claude inferred it from the catalog context.
+
+**What didn't work as expected:** The explanation step occasionally over-explained, adding filler sentences like "I hope you enjoy these recommendations." This is not harmful but makes the output slightly less professional. Tightening the system prompt helped but didn't eliminate it entirely.
 
 ---
 
-## 9. Personal Reflection
+## 8. AI Collaboration Reflection
 
-The biggest learning moment in this project was realizing how much work a label does. When the system assigned zero credit to the blues/sad profile, it was not because the songs were wrong. It was because the word blues did not appear in a dictionary I wrote. That felt like an important lesson about how AI systems can fail people quietly, without any error message, just a worse result.
+**One instance where AI was genuinely helpful:**
+When designing the `parse_query` function, I was initially going to use a free-text prompt asking Claude to "respond with JSON". Claude Code pointed out that this is fragile — Claude might include preamble text, use a different key name, or add a trailing comma — and suggested using tool_use with a defined input schema instead. That change made the parsing step reliable across hundreds of test runs with no manual JSON-cleaning required.
 
-Using AI tools helped me move faster on parts I understood well, like structuring the scoring formula and formatting the output. The moments where I had to double-check were the ones involving design choices, like choosing the genre families or setting the weights. The tool could generate a formula, but it could not tell me whether folk and country should be in the same family. That decision required judgment about music, not code.
+**One instance where AI's suggestion was flawed:**
+During the planning phase, Claude Code suggested using `output_config` with a `json_schema` parameter for structured output. This is a valid SDK feature, but after implementation I discovered that `claude-sonnet-4-6` does not reliably honor the schema format when the input token count is very low. The tool_use approach works at any token count and is better documented. The `output_config` suggestion was plausible but untested at the specific model version and token range I was using — it required verification and replacement.
 
-What surprised me most was how convincing a simple weighted average can feel. The system has no understanding of music at all. It adds up seven numbers and sorts a list. But when Sunrise City appeared at the top for the pop/happy profile with a 0.95 score, it felt like a real recommendation. That gap between what the system is actually doing and what it feels like it is doing is something I did not expect.
+---
 
-If I extended this project, I would want to try replacing the hand-written genre families with a similarity score learned from the audio features themselves. Instead of deciding that folk and country are related, the system would figure that out by noticing that folk and country songs tend to have similar energy, acousticness, and valence values. That would remove one of the biggest sources of human bias in the current design.
+## 9. Reflection
+
+The most important thing I learned building VibeMatch 2.0 is that Claude is most useful when it is given a well-defined role with clear inputs and outputs. The `parse_query` step works reliably because the tool schema tells Claude exactly what shape to return. The `explain_with_context` step works well because Claude is given the actual song data and told not to invent anything. When Claude has unclear boundaries — as in early experiments where the confidence step had no output format — the output was inconsistent.
+
+The RAG design also taught me something about what retrieval actually means. I initially thought "RAG" meant "using a vector database." But the core idea is simpler: find relevant context before calling the LLM so it can reason about specific data rather than training knowledge. The weighted scoring algorithm is retrieval. Claude is generation. The architecture pattern holds even without a vector store.
+
+The biggest remaining limitation is the vocabulary ceiling. A system that serves blues listeners as second-class citizens without telling them is not trustworthy. The confidence score is a partial fix — it surfaces the problem — but the real fix would be a larger, more diverse catalog or a way to map genre descriptions to audio features rather than string labels.
+
+What this project says about me as an AI engineer: I am interested in the boundary between rule-based systems and language models — in finding the right job for each. The scoring algorithm is deterministic, auditable, and fast. Claude is flexible, expressive, and contextual. Neither would work as well doing the other's job. Learning when to use which tool is the skill I am most proud of developing in this project.
