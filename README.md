@@ -7,12 +7,12 @@
 
 ## What This Project Does
 
-VibeMatch is a Claude-powered music recommendation system. You describe what you want in plain English — *"something chill to study to"* or *"heavy metal to release some anger"* — and the system:
+VibeMatch is a Gemini-powered music recommendation system. You describe what you want in plain English — *"something chill to study to"* or *"heavy metal to release some anger"* — and the system:
 
-1. Uses Claude to parse your natural language request into structured musical preferences
+1. Uses Gemini to parse your natural language request into structured musical preferences
 2. Retrieves the best-matching songs from the catalog using a content-based scoring algorithm (the RAG step)
-3. Uses Claude to explain why those songs match your request, grounded in the retrieved song data
-4. Uses Claude to self-evaluate confidence in the recommendations and warn you when your taste is outside the catalog's vocabulary
+3. Uses Gemini to explain why those songs match your request, grounded in the retrieved song data
+4. Uses Gemini to self-evaluate confidence in the recommendations and warn you when your taste is outside the catalog's vocabulary
 
 The system demonstrates an **Agentic Workflow** with **Retrieval-Augmented Generation (RAG)** and includes a **Test Harness** for reliability evaluation.
 
@@ -27,8 +27,8 @@ User Natural Language Query
           v
  ┌─────────────────────────────┐
  │  Step 1: parse_query()      │
- │  Claude (claude-sonnet-4-6) │
- │  tool_use → structured JSON │
+ │  Gemini 2.5 Flash           │
+ │  JSON mode → structured obj │
  │  → UserProfile              │
  │    {genre, mood, energy,    │
  │     likes_acoustic}         │
@@ -47,7 +47,7 @@ User Natural Language Query
  ┌─────────────────────────────┐
  │  Step 3: explain_with_      │
  │  context()                  │
- │  Claude receives retrieved  │
+ │  Gemini receives retrieved  │
  │  songs as context (RAG)     │
  │  → 2-4 sentence explanation │
  └────────────┬────────────────┘
@@ -56,7 +56,7 @@ User Natural Language Query
  ┌─────────────────────────────┐
  │  Step 4: evaluate_          │
  │  confidence()               │
- │  Claude self-evaluates      │
+ │  Gemini self-evaluates      │
  │  → Confidence score 0.0–1.0 │
  │  → Disclaimer if < 50%      │
  └────────────┬────────────────┘
@@ -100,7 +100,7 @@ pip install -r requirements.txt
 
 ### 4. Set up your Anthropic API key
 
-You need an Anthropic API key to use the Claude-powered features (`--agent` and `--interactive` modes). See [GETTING_STARTED.md](GETTING_STARTED.md) for step-by-step instructions.
+You need a free Google API key to use the Gemini-powered features (`--agent` and `--interactive` modes). See [GETTING_STARTED.md](GETTING_STARTED.md) for step-by-step instructions — **no credit card required**.
 
 ```bash
 cp .env.example .env
@@ -225,8 +225,8 @@ Confidence: 48%
 
 ## Design Decisions
 
-**Why tool_use for structured output?**
-Claude's tool_use API forces a structured JSON response matching a defined schema. This is more reliable than asking Claude to "output JSON" in free text, which can include preamble or formatting that breaks parsing.
+**Why Gemini 2.5 Flash?**
+It's on the free tier (no credit card), fast, and capable enough for all three agentic steps. JSON mode (`response_mime_type="application/json"`) forces structured output reliably.
 
 **Why is the scoring algorithm the "retrieval" step?**
 In RAG, retrieval means finding relevant context before calling the LLM. Here, the weighted scoring algorithm finds the most relevant songs before Claude writes the explanation. Claude never hallucinate song data — it only reasons about what the retriever returned.

@@ -3,7 +3,8 @@ import logging
 import os
 from typing import List, Tuple
 
-import anthropic
+from google import genai
+from google.genai import types
 from dotenv import load_dotenv
 
 from .recommender import (
@@ -18,60 +19,30 @@ load_dotenv()
 
 logger = logging.getLogger(__name__)
 
-MODEL = "claude-sonnet-4-6"
+MODEL = "gemini-2.5-flash"
 CONFIDENCE_THRESHOLD = 0.5
-
-_PARSE_TOOL = {
-    "name": "extract_music_preferences",
-    "description": (
-        "Extract structured music preferences from a natural language request. "
-        "Map the user's intent to the closest available genre and mood from the catalog."
-    ),
-    "input_schema": {
-        "type": "object",
-        "properties": {
-            "favorite_genre": {
-                "type": "string",
-                "description": "Closest matching genre from the known genres list",
-            },
-            "favorite_mood": {
-                "type": "string",
-                "description": "Closest matching mood from the known moods list",
-            },
-            "target_energy": {
-                "type": "number",
-                "description": "Energy level 0.0 (very calm) to 1.0 (very intense)",
-            },
-            "likes_acoustic": {
-                "type": "boolean",
-                "description": "True for acoustic/organic sound, False for electronic/produced",
-            },
-        },
-        "required": ["favorite_genre", "favorite_mood", "target_energy", "likes_acoustic"],
-    },
-}
 
 
 class MusicAgent:
     """
-    Claude-powered agentic workflow for music recommendations.
+    Gemini-powered agentic workflow for music recommendations.
 
     Workflow:
-      1. parse_query()        — Claude parses NL query into structured UserProfile
-      2. recommend_songs()    — Existing scoring algorithm retrieves top-K songs (RAG)
-      3. explain_with_context() — Claude explains recommendations using retrieved song data
-      4. evaluate_confidence()  — Claude self-evaluates recommendation quality
+      1. parse_query()          — Gemini parses NL query into structured UserProfile
+      2. recommend_songs()      — Existing scoring algorithm retrieves top-K songs (RAG)
+      3. explain_with_context() — Gemini explains recommendations using retrieved song data
+      4. evaluate_confidence()  — Gemini self-evaluates recommendation quality
     """
 
     def __init__(self, data_path: str = "data/songs.csv"):
-        api_key = os.getenv("ANTHROPIC_API_KEY")
+        api_key = os.getenv("GOOGLE_API_KEY")
         if not api_key:
             raise EnvironmentError(
-                "ANTHROPIC_API_KEY is not set. "
+                "GOOGLE_API_KEY is not set. "
                 "Copy .env.example to .env and fill in your key. "
                 "See GETTING_STARTED.md for instructions."
             )
-        self.client = anthropic.Anthropic(api_key=api_key)
+        self.client = genai.Client(api_key=api_key)
         self.songs: List[dict] = load_songs(data_path)
         self._catalog_context: str = self._build_catalog_context()
         logger.info("MusicAgent initialized with %d songs", len(self.songs))
@@ -99,36 +70,32 @@ class MusicAgent:
         """Step 1: Parse a natural language music request into a structured UserProfile."""
         logger.info("Parsing query: %r", user_query)
 
-        system_prompt = (
+        system_instruction = (
             "You are a music preference parser. Given a natural language description of "
             "what music someone wants, extract structured preferences. "
             "Always map to the closest available genre and mood from the catalog.\n\n"
             + self._catalog_context
         )
 
-        try:
-            response = self.client.messages.create(
-                model=MODEL,
-                max_tokens=512,
-                system=[
-                    {
-                        "type": "text",
-                        "text": system_prompt,
-                        "cache_control": {"type": "ephemeral"},
-                    }
-                ],
-                tools=[_PARSE_TOOL],
-                tool_choice={"type": "any"},
-                messages=[
-                    {
-                        "role": "user",
-                        "content": f"Parse this music request into structured preferences: {user_query}",
-                    }
-                ],
-            )
+        prompt = (
+            f"Parse this music request into structured preferences: {user_query}\n\n"
+            "Respond with a JSON object with exactly these fields:\n"
+            '{"favorite_genre": "<genre from known list>", '
+            '"favorite_mood": "<mood from known list>", '
+            '"target_energy": <number 0.0-1.0>, '
+            '"likes_acoustic": <true or false>}'
+        )
 
-            tool_use = next(b for b in response.content if b.type == "tool_use")
-            data = tool_use.input
+        try:
+            response = self.client.models.generate_content(
+                model=MODEL,
+                contents=prompt,
+                config=types.GenerateContentConfig(
+                    system_instruction=system_instruction,
+                    response_mime_type="application/json",
+                ),
+            )
+            data = json.loads(response.text)
 
             profile = UserProfile(
                 favorite_genre=str(data["favorite_genre"]),
@@ -157,18 +124,12 @@ class MusicAgent:
             )
             return profile
 
-        except anthropic.AuthenticationError:
-            logger.error("Invalid ANTHROPIC_API_KEY")
-            raise
-        except anthropic.RateLimitError as e:
-            logger.warning("Rate limited: %s", e)
-            raise
-        except (anthropic.APIStatusError, anthropic.APIConnectionError) as e:
+        except (json.JSONDecodeError, KeyError, TypeError, ValueError) as e:
+            logger.error("Failed to parse structured output from Gemini: %s", e)
+            raise ValueError(f"Gemini returned unparseable output: {e}") from e
+        except Exception as e:
             logger.error("API error during parse_query: %s", e)
             raise
-        except (StopIteration, KeyError, TypeError, ValueError) as e:
-            logger.error("Failed to extract structured output from Claude: %s", e)
-            raise ValueError(f"Claude returned unparseable output: {e}") from e
 
     def explain_with_context(
         self,
@@ -186,7 +147,7 @@ class MusicAgent:
             )
         retrieved_context = "\n".join(rec_lines)
 
-        user_message = (
+        prompt = (
             f"User requested: \"{query}\"\n\n"
             f"Parsed preferences: genre={profile.favorite_genre}, "
             f"mood={profile.favorite_mood}, energy={profile.target_energy:.1f}, "
@@ -197,20 +158,21 @@ class MusicAgent:
         )
 
         try:
-            response = self.client.messages.create(
+            response = self.client.models.generate_content(
                 model=MODEL,
-                max_tokens=400,
-                system=(
-                    "You are VibeMatch, a friendly music recommendation assistant. "
-                    "Explain recommendations using only the song data provided. "
-                    "Do not invent details not present in the data."
+                contents=prompt,
+                config=types.GenerateContentConfig(
+                    system_instruction=(
+                        "You are VibeMatch, a friendly music recommendation assistant. "
+                        "Explain recommendations using only the song data provided. "
+                        "Do not invent details not present in the data."
+                    ),
                 ),
-                messages=[{"role": "user", "content": user_message}],
             )
-            explanation = next(b.text for b in response.content if b.type == "text")
+            explanation = response.text
             logger.info("Generated explanation (%d chars)", len(explanation))
             return explanation
-        except (anthropic.APIStatusError, anthropic.APIConnectionError) as e:
+        except Exception as e:
             logger.error("API error during explain_with_context: %s", e)
             return "[Explanation unavailable due to API error]"
 
@@ -220,7 +182,7 @@ class MusicAgent:
         profile: UserProfile,
         recommendations: List[Tuple[dict, float, str]],
     ) -> float:
-        """Step 4: Ask Claude to self-evaluate confidence in the recommendations (0.0–1.0)."""
+        """Step 4: Ask Gemini to self-evaluate confidence in the recommendations (0.0–1.0)."""
         avg_score = (
             sum(score for _, score, _ in recommendations) / len(recommendations)
             if recommendations
@@ -231,30 +193,30 @@ class MusicAgent:
         genre_status = "in catalog" if profile.favorite_genre in GENRE_FAMILIES else "NOT in catalog"
         mood_status = "in catalog" if profile.favorite_mood in MOOD_FAMILIES else "NOT in catalog"
 
-        user_message = (
+        prompt = (
             f"Original request: \"{query}\"\n"
             f"Parsed genre: {profile.favorite_genre} ({genre_status})\n"
             f"Parsed mood: {profile.favorite_mood} ({mood_status})\n"
             f"Top recommendation score: {top_score:.2f}\n"
             f"Average score of top results: {avg_score:.2f}\n\n"
-            "Rate your confidence (0.0–1.0) that these recommendations satisfy the user's request. "
-            "Respond with only a JSON object: {\"confidence\": <number>, \"reasoning\": \"<one sentence>\"}"
+            "Rate your confidence (0.0-1.0) that these recommendations satisfy the user's request.\n"
+            'Respond with JSON: {"confidence": <number>, "reasoning": "<one sentence>"}'
         )
 
         try:
-            response = self.client.messages.create(
+            response = self.client.models.generate_content(
                 model=MODEL,
-                max_tokens=150,
-                system=(
-                    "You are evaluating music recommendation quality. "
-                    "Score near 1.0 = genre and mood matched well from the catalog. "
-                    "Score near 0.0 = genre/mood were outside catalog vocabulary or scores were very low. "
-                    "Respond only with valid JSON."
+                contents=prompt,
+                config=types.GenerateContentConfig(
+                    system_instruction=(
+                        "You are evaluating music recommendation quality. "
+                        "Score near 1.0 = genre and mood matched well from the catalog. "
+                        "Score near 0.0 = genre/mood were outside catalog vocabulary or scores were very low."
+                    ),
+                    response_mime_type="application/json",
                 ),
-                messages=[{"role": "user", "content": user_message}],
             )
-            raw = next(b.text for b in response.content if b.type == "text")
-            data = json.loads(raw)
+            data = json.loads(response.text)
             confidence = float(data["confidence"])
             confidence = max(0.0, min(1.0, confidence))
             logger.info("Confidence: %.2f — %s", confidence, data.get("reasoning", ""))
@@ -267,17 +229,20 @@ class MusicAgent:
                 )
             return confidence
 
-        except (anthropic.APIStatusError, anthropic.APIConnectionError, json.JSONDecodeError, KeyError) as e:
-            logger.error("Error during evaluate_confidence: %s", e)
+        except (json.JSONDecodeError, KeyError, TypeError) as e:
+            logger.error("Error parsing confidence response: %s", e)
+            return 0.0
+        except Exception as e:
+            logger.error("API error during evaluate_confidence: %s", e)
             return 0.0
 
     def recommend(self, user_query: str, k: int = 5) -> dict:
         """
         Full 4-step agentic workflow:
-          1. Claude parses NL query → UserProfile
+          1. Gemini parses NL query → UserProfile
           2. Scoring algorithm retrieves top-K songs (RAG retrieval)
-          3. Claude explains using retrieved song context
-          4. Claude self-evaluates confidence
+          3. Gemini explains using retrieved song context
+          4. Gemini self-evaluates confidence
 
         Returns dict with keys: query, profile, recommendations, explanation, confidence,
         and optionally disclaimer (if confidence is low).
