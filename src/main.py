@@ -1,5 +1,12 @@
+import argparse
+import logging
 import sys
 from .recommender import load_songs, recommend_songs
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+)
 
 DIVIDER = "=" * 48
 
@@ -83,20 +90,87 @@ def run_profile(label: str, user_prefs: dict, songs: list) -> None:
         print("-" * 48)
 
 
+def _print_agent_result(result: dict) -> None:
+    p = result["profile"]
+    print(f"\n{DIVIDER}")
+    print(f"Query:  {result['query']}")
+    print(f"Parsed: genre={p.favorite_genre}  mood={p.favorite_mood}  "
+          f"energy={p.target_energy:.2f}  acoustic={p.likes_acoustic}")
+    print(DIVIDER)
+    print("\nRecommendations:")
+    for i, (song, score, _) in enumerate(result["recommendations"], 1):
+        print(f"  {i}. {song['title']} by {song['artist']}  (score: {score:.2f})")
+    print(f"\nExplanation:\n{result['explanation']}")
+    print(f"\nConfidence: {result['confidence']:.0%}")
+    if "disclaimer" in result:
+        print(f"\n[!] {result['disclaimer']}")
+    print(DIVIDER)
+
+
+def _run_agent_mode(query: str) -> None:
+    from .agent import MusicAgent
+    agent = MusicAgent()
+    result = agent.recommend(query)
+    _print_agent_result(result)
+
+
+def _run_interactive_mode() -> None:
+    from .agent import MusicAgent
+    agent = MusicAgent()
+    print("VibeMatch Interactive Mode — type 'quit' to exit")
+    print(DIVIDER)
+    while True:
+        try:
+            query = input("\nWhat music do you want? > ").strip()
+        except (EOFError, KeyboardInterrupt):
+            print("\nExiting.")
+            break
+        if query.lower() in ("quit", "exit", "q"):
+            break
+        if not query:
+            continue
+        try:
+            result = agent.recommend(query)
+            _print_agent_result(result)
+        except Exception as e:
+            print(f"Error: {e}")
+
+
 def main() -> None:
-    songs = load_songs("data/songs.csv")
+    parser = argparse.ArgumentParser(description="VibeMatch Music Recommender")
+    parser.add_argument(
+        "profile",
+        nargs="?",
+        help=f"Profile key to run: {', '.join(PROFILES)}",
+    )
+    parser.add_argument(
+        "--agent",
+        metavar="QUERY",
+        help="Run the Claude agentic workflow with a natural language query",
+    )
+    parser.add_argument(
+        "--interactive",
+        action="store_true",
+        help="Enter interactive REPL mode for typing queries",
+    )
+    args = parser.parse_args()
 
-    key = sys.argv[1] if len(sys.argv) > 1 else None
-
-    if key:
-        if key not in PROFILES:
-            print(f"Unknown profile '{key}'. Available: {', '.join(PROFILES)}")
-            sys.exit(1)
-        p = PROFILES[key]
-        run_profile(p["label"], {k: v for k, v in p.items() if k != "label"}, songs)
+    if args.agent:
+        _run_agent_mode(args.agent)
+    elif args.interactive:
+        _run_interactive_mode()
     else:
-        for p in PROFILES.values():
+        songs = load_songs("data/songs.csv")
+        key = args.profile
+        if key:
+            if key not in PROFILES:
+                print(f"Unknown profile '{key}'. Available: {', '.join(PROFILES)}")
+                sys.exit(1)
+            p = PROFILES[key]
             run_profile(p["label"], {k: v for k, v in p.items() if k != "label"}, songs)
+        else:
+            for p in PROFILES.values():
+                run_profile(p["label"], {k: v for k, v in p.items() if k != "label"}, songs)
 
 
 if __name__ == "__main__":
