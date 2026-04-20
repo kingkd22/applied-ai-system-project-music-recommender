@@ -67,7 +67,7 @@ User Natural Language Query
 
 **Components:**
 - `src/recommender.py` — Content-based scoring engine (the retrieval layer)
-- `src/agent.py` — Claude-powered `MusicAgent` class (parse, explain, evaluate)
+- `src/agent.py` — Gemini-powered `MusicAgent` class (parse, explain, evaluate)
 - `src/main.py` — CLI entry point with profile mode, `--agent`, and `--interactive` modes
 - `data/songs.csv` — 18-song catalog with 10 features per song
 - `tests/test_recommender.py` — Unit tests for the scoring engine
@@ -98,7 +98,7 @@ source .venv/bin/activate      # Mac / Linux
 pip install -r requirements.txt
 ```
 
-### 4. Set up your Anthropic API key
+### 4. Set up your Google API key
 
 You need a free Google API key to use the Gemini-powered features (`--agent` and `--interactive` modes). See [GETTING_STARTED.md](GETTING_STARTED.md) for step-by-step instructions — **no credit card required**.
 
@@ -209,7 +209,7 @@ Recommendations:
   5. Moonlight Sonata Reborn by Echo Strings  (score: 0.61)
 
 Explanation:
-Blues isn't directly in this catalog, so Claude mapped your request to jazz and
+Blues isn't directly in this catalog, so Gemini mapped your request to jazz and
 melancholic — the closest available vocabulary. Coffee Shop Stories offers the
 acoustic, relaxed feel closest to a blues atmosphere. Driftwood Fire's folk and
 melancholic mood captures the emotional tone you described.
@@ -229,7 +229,7 @@ Confidence: 48%
 It's on the free tier (no credit card), fast, and capable enough for all three agentic steps. JSON mode (`response_mime_type="application/json"`) forces structured output reliably.
 
 **Why is the scoring algorithm the "retrieval" step?**
-In RAG, retrieval means finding relevant context before calling the LLM. Here, the weighted scoring algorithm finds the most relevant songs before Claude writes the explanation. Claude never hallucinate song data — it only reasons about what the retriever returned.
+In RAG, retrieval means finding relevant context before calling the LLM. Here, the weighted scoring algorithm finds the most relevant songs before Gemini writes the explanation. Gemini never hallucinates song data — it only reasons about what the retriever returned.
 
 **Why stateless interactions?**
 Each query is independent. Multi-turn context would complicate the structured-output parse step and is unnecessary for demonstrating the agentic workflow.
@@ -238,7 +238,7 @@ Each query is independent. Multi-turn context would complicate the structured-ou
 The `UserProfile` dataclass has no valence or danceability fields. Natural language queries rarely specify these precisely, so neutral defaults let the energy signal dominate while avoiding bias from guessed values.
 
 **Why ≥ 4/6 as the harness pass threshold?**
-Claude's output is nondeterministic. Allowing two failures tolerates minor variation (e.g., "heavy metal" parsed as "rock" on one run) without weakening the diagnostic value of the test.
+Gemini's output is nondeterministic. Allowing two failures tolerates minor variation (e.g., "heavy metal" parsed as "rock" on one run) without weakening the diagnostic value of the test.
 
 ---
 
@@ -246,7 +246,7 @@ Claude's output is nondeterministic. Allowing two failures tolerates minor varia
 
 **Unit tests (`tests/test_recommender.py`):** 2/2 pass. Verify `Recommender.recommend()` sorts correctly and `explain_recommendation()` returns non-empty text.
 
-**Test harness (`tests/test_harness.py`):** 6 predefined natural language queries evaluated against expected genre parsing, top song quality, and confidence thresholds. Passes if ≥ 4/6 succeed. Run with `ANTHROPIC_API_KEY` set.
+**Test harness (`tests/test_harness.py`):** 6 predefined natural language queries evaluated against expected genre parsing, top song quality, and confidence thresholds. Passes if ≥ 4/6 succeed. Run with `GOOGLE_API_KEY` set.
 
 **Manual adversarial tests:** Profiles for blues/sad (outside vocabulary), metal+peaceful (conflicting preferences), and folk+intense+high-energy confirmed the system degrades gracefully: low confidence, disclaimer shown, but no crash or silent failure.
 
@@ -260,9 +260,9 @@ Claude's output is nondeterministic. Allowing two failures tolerates minor varia
 
 - The catalog has only 18 songs. Results are illustrative, not production-quality.
 - The system cannot serve users whose preferred genre or mood falls outside the 15 genres and 12 moods in the catalog. They receive lower-confidence, neighbor-mapped results without realizing it.
-- Claude's genre/mood parsing is nondeterministic — the same query may produce slightly different profiles on different runs.
+- Gemini's genre/mood parsing is nondeterministic — the same query may produce slightly different profiles on different runs.
 - The system does not understand lyrics, language, cultural context, or tempo feel.
-- Could be misused to generate large volumes of API calls cheaply. Rate limits from Anthropic mitigate this.
+- Could be misused to generate large volumes of API calls cheaply. Rate limits from Google mitigate this.
 
 ---
 
@@ -278,7 +278,7 @@ See [model_card.md](model_card.md) for a full reflection on AI collaboration, bi
 >
 > The walkthrough demonstrates:
 > - End-to-end system run with 3 different queries
-> - Claude agentic workflow behavior (step-by-step parsing, explanation, confidence)
+> - Gemini agentic workflow behavior (step-by-step parsing, explanation, confidence)
 > - Low-confidence guardrail triggering for an out-of-vocabulary query
 > - Test harness output
 
