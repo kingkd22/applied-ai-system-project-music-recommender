@@ -100,11 +100,11 @@ pip install -r requirements.txt
 
 ### 4. Set up your Google API key
 
-You need a free Google API key to use the Gemini-powered features (`--agent` and `--interactive` modes). See [GETTING_STARTED.md](GETTING_STARTED.md) for step-by-step instructions — **no credit card required**.
+You need a free Google API key to use the Gemini-powered features (`--agent` and `--interactive` modes). Get one at [aistudio.google.com](https://aistudio.google.com) — **no credit card required**.
 
 ```bash
-cp .env.example .env
-# Open .env and replace the placeholder with your real key
+# Create a .env file in the project root with your key:
+echo "GOOGLE_API_KEY=your-key-here" > .env
 ```
 
 ### 5. Run the recommender
