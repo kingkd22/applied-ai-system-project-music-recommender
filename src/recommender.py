@@ -1,4 +1,5 @@
 import csv
+import dataclasses
 from typing import List, Dict, Tuple, Optional
 from dataclasses import dataclass
 
@@ -72,12 +73,30 @@ class Recommender:
         self.songs = songs
 
     def recommend(self, user: UserProfile, k: int = 5) -> List[Song]:
-        # TODO: Implement recommendation logic
-        return self.songs[:k]
+        user_prefs = {
+            "genre": user.favorite_genre,
+            "mood": user.favorite_mood,
+            "energy": user.target_energy,
+            "valence": 0.5,
+            "danceability": 0.5,
+            "likes_acoustic": user.likes_acoustic,
+            "artist": "",
+        }
+        songs_as_dicts = [dataclasses.asdict(s) for s in self.songs]
+        results = recommend_songs(user_prefs, songs_as_dicts, k=k)
+        return [Song(**song_dict) for song_dict, score, explanation in results]
 
     def explain_recommendation(self, user: UserProfile, song: Song) -> str:
-        # TODO: Implement explanation logic
-        return "Explanation placeholder"
+        user_prefs = {
+            "genre": user.favorite_genre,
+            "mood": user.favorite_mood,
+            "energy": user.target_energy,
+            "valence": 0.5,
+            "danceability": 0.5,
+            "likes_acoustic": user.likes_acoustic,
+            "artist": "",
+        }
+        return explain_song(user_prefs, dataclasses.asdict(song))
 
 def score_song(user_prefs: Dict, song: Dict) -> float:
     """
