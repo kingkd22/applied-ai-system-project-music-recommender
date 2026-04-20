@@ -244,7 +244,7 @@ Gemini's output is nondeterministic. Allowing two failures tolerates minor varia
 
 ## Testing Summary
 
-**Unit tests (`tests/test_recommender.py`):** 2/2 pass. Verify `Recommender.recommend()` sorts correctly and `explain_recommendation()` returns non-empty text.
+**Unit tests (`tests/test_recommender.py`):** 74 tests across 9 classes. Cover `score_song()`, `recommend_songs()`, `explain_song()`, `load_songs()`, the `Recommender` OOP class, `Song`/`UserProfile` dataclasses, family maps, and adversarial edge cases. All pass without an API key.
 
 **Test harness (`tests/test_harness.py`):** 6 predefined natural language queries evaluated against expected genre parsing, top song quality, and confidence thresholds. Passes if ≥ 4/6 succeed. Run with `GOOGLE_API_KEY` set.
 

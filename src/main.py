@@ -146,7 +146,7 @@ def main() -> None:
     parser.add_argument(
         "--agent",
         metavar="QUERY",
-        help="Run the Claude agentic workflow with a natural language query",
+        help="Run the Gemini agentic workflow with a natural language query",
     )
     parser.add_argument(
         "--interactive",

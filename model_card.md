@@ -61,7 +61,7 @@ The catalog contains 18 songs across 15 genres and 12 moods. All are fictional t
 
 **No listening history:** The system cannot learn from what users actually play or skip. Every recommendation starts from scratch.
 
-**Misuse potential:** The API-based mode could be used to generate large volumes of calls cheaply. Rate limiting from Anthropic and keeping the system CLI-only (no public endpoint) mitigates this.
+**Misuse potential:** The API-based mode could be used to generate large volumes of calls cheaply. Rate limiting from Google and keeping the system CLI-only (no public endpoint) mitigates this.
 
 ---
 
